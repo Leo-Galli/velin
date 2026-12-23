@@ -1,7 +1,9 @@
 package io.github.leogalli.velin.core.platform;
 
 import io.github.leogalli.velin.api.ball.BallSnapshot;
+import java.util.List;
 import org.bukkit.Location;
+import org.bukkit.entity.Entity;
 
 /**
  * Spawns and updates the client-visible football and its hit helper.
@@ -48,4 +50,15 @@ public interface BallRenderer {
      * @return live count
      */
     int liveCount();
+
+    /**
+     * Server-side entities that make up {@code display}, if this renderer
+     * spawned real Bukkit entities. Packet-only renderers return an empty list.
+     *
+     * @param display live handle
+     * @return tracked entities, never {@code null}
+     */
+    default List<Entity> trackedEntities(BallDisplay display) {
+        return List.of();
+    }
 }

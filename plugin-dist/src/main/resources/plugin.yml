@@ -6,6 +6,15 @@ author: Leo-Galli
 website: https://github.com/Leo-Galli/velin
 api-version: '1.21.11'
 folia-supported: true
+softdepend:
+  - ProtocolLib
+  - ProtocolSupport
+  - ViaVersion
+  - ViaBackwards
+  - ViaRewind
+  - Geyser-Spigot
+  - PlaceholderAPI
+  - Vault
 commands:
   velin:
     description: Velin association football

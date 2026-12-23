@@ -28,6 +28,14 @@ tasks.shadowJar {
     archiveClassifier.set("")
     archiveVersion.set(project.version.toString())
     mergeServiceFiles()
+    // Keep API and implementation roots distinct after shading. Official PacketEvents
+    // bundling requires both packages; do not minimize or classloading can break.
+    relocate("com.github.retrooper", "io.github.leogalli.velin.libs.packetevents.retrooper")
+    relocate("io.github.retrooper", "io.github.leogalli.velin.libs.packetevents.retrooperimpl")
+    // Paper plugins cannot see server Adventure NBT classes. Bundle and relocate
+    // Kyori so PacketEvents loads, and keep Velin sources free of Adventure types
+    // that Shadow would rewrite into Paper API calls.
+    relocate("net.kyori", "io.github.leogalli.velin.libs.kyori")
 }
 
 tasks.named("build") {

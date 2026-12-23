@@ -4,6 +4,7 @@ import io.github.leogalli.velin.api.ball.BallSnapshot;
 import io.github.leogalli.velin.core.platform.BallDisplay;
 import io.github.leogalli.velin.core.platform.BallRenderer;
 import io.github.leogalli.velin.core.platform.PlatformScheduler;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.inventory.ItemStack;
@@ -93,6 +95,15 @@ public final class PaperBallRenderer implements BallRenderer {
     @Override
     public int liveCount() {
         return live.size();
+    }
+
+    @Override
+    public List<Entity> trackedEntities(BallDisplay ballDisplay) {
+        LiveBall ball = live.get(Objects.requireNonNull(ballDisplay, "ballDisplay").id());
+        if (ball == null) {
+            return List.of();
+        }
+        return List.of(ball.display, ball.interaction);
     }
 
     private void applyDisplay(LiveBall ball, Location centre, BallSnapshot snapshot) {

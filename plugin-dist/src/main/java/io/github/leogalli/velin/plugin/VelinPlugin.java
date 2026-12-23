@@ -1,24 +1,26 @@
 package io.github.leogalli.velin.plugin;
 
 import io.github.leogalli.velin.core.ball.TrainingBallRuntime;
-import io.github.leogalli.velin.core.platform.BallRenderer;
 import io.github.leogalli.velin.core.platform.PlatformScheduler;
 import io.github.leogalli.velin.platform.legacy.BukkitPlatformScheduler;
-import io.github.leogalli.velin.platform.paper.PaperBallRenderer;
+import io.github.leogalli.velin.platform.legacy.PacketEventsRuntime;
+import io.github.leogalli.velin.platform.legacy.capability.CapabilityBand;
+import io.github.leogalli.velin.platform.legacy.capability.ClientVersionProbe;
+import io.github.leogalli.velin.platform.legacy.capability.MinecraftVersion;
+import io.github.leogalli.velin.platform.legacy.render.ClientAwareBallRenderer;
 import io.github.leogalli.velin.platform.paper.PaperPlatformScheduler;
 import io.papermc.paper.ServerBuildInfo;
-import net.kyori.adventure.key.Key;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Velin bootstrap plugin. Enables the Folia-aware scheduler, the Paper ball
- * renderer, {@code /velin version}, and a training ball used to prove display
- * cleanup on disable.
+ * Velin bootstrap plugin. Loads bundled PacketEvents, detects the capability
+ * band, selects a ball renderer, and registers {@code /velin version}.
  */
 public final class VelinPlugin extends JavaPlugin {
 
@@ -29,18 +31,29 @@ public final class VelinPlugin extends JavaPlugin {
     }
 
     private PlatformScheduler scheduler;
-    private BallRenderer renderer;
+    private ClientAwareBallRenderer renderer;
     private TrainingBallRuntime trainingBall;
+    private BallRendererFactory.Selection selection;
     private volatile boolean acceptingCommands;
+
+    @Override
+    public void onLoad() {
+        PacketEventsRuntime.load(this);
+    }
 
     @Override
     public void onEnable() {
         acceptingCommands = true;
+        PacketEventsRuntime.init(this);
         scheduler = createScheduler();
-        renderer = new PaperBallRenderer(scheduler);
+        MinecraftVersion serverVersion = detectServerVersion();
+        selection = BallRendererFactory.create(this, scheduler, serverVersion);
+        renderer = selection.renderer();
         trainingBall = new TrainingBallRuntime(scheduler, renderer);
         registerCommands();
         getLogger().info("Velin " + getPluginMeta().getVersion() + " enabled");
+        getLogger().info("Capability band: " + selection.profile().band().label());
+        getLogger().info("PacketEvents: " + PacketEventsRuntime.statusLine());
     }
 
     @Override
@@ -50,9 +63,11 @@ public final class VelinPlugin extends JavaPlugin {
             trainingBall.shutdown();
         }
         if (renderer != null) {
-            renderer.removeAll();
+            renderer.shutdown();
             getLogger().info("Removed ball displays, remaining=" + renderer.liveCount());
         }
+        PacketEventsRuntime.terminate();
+        getLogger().info("PacketEvents terminated");
         if (scheduler != null) {
             scheduler.cancelAll();
         }
@@ -85,7 +100,7 @@ public final class VelinPlugin extends JavaPlugin {
 
     String versionLine() {
         ServerBuildInfo build = ServerBuildInfo.buildInfo();
-        boolean folia = build.isBrandCompatible(Key.key("papermc", "folia"));
+        boolean folia = foliaPresent();
         boolean regionized = scheduler instanceof PaperPlatformScheduler;
         return "Velin "
                 + getPluginMeta().getVersion()
@@ -97,9 +112,26 @@ public final class VelinPlugin extends JavaPlugin {
                 + folia
                 + " | Scheduler: "
                 + (regionized ? "Paper regionized" : "Bukkit main thread")
-                + " | Capability: ItemDisplay interpolation"
-                + " | PacketEvents: not bundled"
+                + " | Capability: "
+                + selection.profile().band().label()
+                + " | Adapter: "
+                + selection.adapter().id()
+                + " | Visual: "
+                + selection.profile().visual()
+                + " | PacketEvents: "
+                + PacketEventsRuntime.statusLine()
                 + " | Resource pack: not configured";
+    }
+
+    String versionLine(CommandSender sender) {
+        String line = versionLine();
+        if (sender instanceof Player player) {
+            MinecraftVersion client = ClientVersionProbe.version(player);
+            if (client != null) {
+                line += " | Client: " + client + " " + CapabilityBand.of(client).label();
+            }
+        }
+        return line;
     }
 
     private PlatformScheduler createScheduler() {
@@ -119,6 +151,23 @@ public final class VelinPlugin extends JavaPlugin {
         if (pluginCommand != null) {
             pluginCommand.setExecutor(command);
             pluginCommand.setTabCompleter(command);
+        }
+    }
+
+    private static MinecraftVersion detectServerVersion() {
+        try {
+            return MinecraftVersion.parse(Bukkit.getMinecraftVersion());
+        } catch (IllegalArgumentException | NoSuchMethodError exception) {
+            return MinecraftVersion.parse(Bukkit.getBukkitVersion());
+        }
+    }
+
+    private static boolean foliaPresent() {
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+            return true;
+        } catch (ClassNotFoundException exception) {
+            return false;
         }
     }
 

@@ -4,6 +4,40 @@ main: io.github.leogalli.velin.plugin.VelinPlugin
 description: Association football for Minecraft
 api-version: '1.21.11'
 folia-supported: true
+dependencies:
+  server:
+    ProtocolLib:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    ProtocolSupport:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    ViaVersion:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    ViaBackwards:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    ViaRewind:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    Geyser-Spigot:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: false
+    Vault:
+      load: BEFORE
+      required: false
+      join-classpath: false
 permissions:
   velin.play:
     description: Use Velin player commands

@@ -42,7 +42,7 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if ("version".equals(sub)) {
-            sender.sendMessage(plugin.versionLine());
+            sender.sendMessage(plugin.versionLine(sender));
             return;
         }
         if ("ball".equals(sub)) {
