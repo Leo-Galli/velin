@@ -1,0 +1,13 @@
+name: Velin
+version: '${version}'
+main: io.github.leogalli.velin.plugin.VelinPlugin
+description: Association football for Minecraft
+api-version: '1.21.11'
+folia-supported: true
+permissions:
+  velin.play:
+    description: Use Velin player commands
+    default: true
+  velin.admin:
+    description: Use Velin administrator commands
+    default: op
