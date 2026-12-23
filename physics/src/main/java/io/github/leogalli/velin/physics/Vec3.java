@@ -123,6 +123,16 @@ public record Vec3(double x, double y, double z) {
     }
 
     /**
+     * Returns a copy with a replaced X component.
+     *
+     * @param newX new X value
+     * @return copy
+     */
+    public Vec3 withX(double newX) {
+        return new Vec3(newX, y, z);
+    }
+
+    /**
      * Returns a copy with a replaced Y component.
      *
      * @param newY new Y value
@@ -130,6 +140,16 @@ public record Vec3(double x, double y, double z) {
      */
     public Vec3 withY(double newY) {
         return new Vec3(x, newY, z);
+    }
+
+    /**
+     * Returns a copy with a replaced Z component.
+     *
+     * @param newZ new Z value
+     * @return copy
+     */
+    public Vec3 withZ(double newZ) {
+        return new Vec3(x, y, newZ);
     }
 
     /**

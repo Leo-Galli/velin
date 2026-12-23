@@ -17,6 +17,9 @@ public final class BallState {
     private SurfaceMaterial surface;
     private boolean inPlay;
     private boolean grounded;
+    private boolean inNet;
+    private GoalEnd netGoal;
+    private double netEntryY;
 
     /**
      * Creates a ball with identity orientation.
@@ -62,9 +65,14 @@ public final class BallState {
         this.surface = Objects.requireNonNull(surface, "surface");
         this.inPlay = inPlay;
         this.grounded = grounded;
+        this.inNet = false;
+        this.netGoal = null;
+        this.netEntryY = PhysicsConstants.RADIUS_M;
     }
 
     /**
+     * Returns the ball centre.
+     *
      * @return ball centre
      */
     public Vec3 position() {
@@ -72,6 +80,8 @@ public final class BallState {
     }
 
     /**
+     * Returns the linear velocity.
+     *
      * @return linear velocity
      */
     public Vec3 velocity() {
@@ -79,6 +89,8 @@ public final class BallState {
     }
 
     /**
+     * Returns the angular velocity.
+     *
      * @return angular velocity
      */
     public Vec3 angularVelocity() {
@@ -86,6 +98,8 @@ public final class BallState {
     }
 
     /**
+     * Returns the visual orientation.
+     *
      * @return visual orientation
      */
     public Quat orientation() {
@@ -93,6 +107,8 @@ public final class BallState {
     }
 
     /**
+     * Returns the current surface.
+     *
      * @return current surface
      */
     public SurfaceMaterial surface() {
@@ -100,6 +116,8 @@ public final class BallState {
     }
 
     /**
+     * Returns the in-play flag.
+     *
      * @return in-play flag
      */
     public boolean inPlay() {
@@ -107,10 +125,39 @@ public final class BallState {
     }
 
     /**
+     * Returns the grounded flag.
+     *
      * @return grounded flag
      */
     public boolean grounded() {
         return grounded;
+    }
+
+    /**
+     * Returns whether the ball is captured by a goal net.
+     *
+     * @return {@code true} while the ball is captured by a goal net
+     */
+    public boolean inNet() {
+        return inNet;
+    }
+
+    /**
+     * Returns the goal currently holding the ball, or {@code null}.
+     *
+     * @return net goal
+     */
+    public GoalEnd netGoal() {
+        return netGoal;
+    }
+
+    /**
+     * Returns the height at which the ball entered the net.
+     *
+     * @return entry height
+     */
+    public double netEntryY() {
+        return netEntryY;
     }
 
     /**
@@ -177,12 +224,46 @@ public final class BallState {
     }
 
     /**
+     * Sets the net-capture flag.
+     *
+     * @param inNet new flag
+     */
+    public void setInNet(boolean inNet) {
+        this.inNet = inNet;
+    }
+
+    /**
+     * Sets the goal that currently holds the ball.
+     *
+     * @param netGoal goal end, or {@code null}
+     */
+    public void setNetGoal(GoalEnd netGoal) {
+        this.netGoal = netGoal;
+    }
+
+    /**
+     * Sets the net entry height.
+     *
+     * @param netEntryY height in the current simulation frame
+     */
+    public void setNetEntryY(double netEntryY) {
+        if (!Double.isFinite(netEntryY)) {
+            throw new IllegalArgumentException("netEntryY must be finite");
+        }
+        this.netEntryY = netEntryY;
+    }
+
+    /**
      * Deep copy of the current state.
      *
      * @return independent copy
      */
     public BallState copy() {
-        return new BallState(
+        BallState copy = new BallState(
                 position, velocity, angularVelocity, orientation, surface, inPlay, grounded);
+        copy.inNet = inNet;
+        copy.netGoal = netGoal;
+        copy.netEntryY = netEntryY;
+        return copy;
     }
 }

@@ -11,6 +11,9 @@ package io.github.leogalli.velin.physics;
  * @param maxLinearSpeed linear speed cap in m/s
  * @param maxAngularSpeed angular speed cap in rad/s
  * @param groundEnabled {@code true} when the pitch plane collides with the ball
+ * @param magnusScale Magnus scale {@code Cm}
+ * @param wallRestitution wall bounce restitution
+ * @param netVelocityRetention per-sub-step velocity retention inside the net
  */
 public record IntegratorSettings(
         int subSteps,
@@ -20,10 +23,13 @@ public record IntegratorSettings(
         double airSpinDecay,
         double maxLinearSpeed,
         double maxAngularSpeed,
-        boolean groundEnabled) {
+        boolean groundEnabled,
+        double magnusScale,
+        double wallRestitution,
+        double netVelocityRetention) {
 
     /**
-     * Validates the sub-step range and finite positive physical constants.
+     * Validates the sub-step range and finite physical constants.
      */
     public IntegratorSettings {
         if (subSteps < PhysicsConstants.MIN_SUB_STEPS || subSteps > PhysicsConstants.MAX_SUB_STEPS) {
@@ -39,30 +45,77 @@ public record IntegratorSettings(
         }
         requirePositive(maxLinearSpeed, "maxLinearSpeed");
         requirePositive(maxAngularSpeed, "maxAngularSpeed");
+        if (!Double.isFinite(magnusScale) || magnusScale < 0.0) {
+            throw new IllegalArgumentException("magnusScale must be finite and non-negative");
+        }
+        if (!Double.isFinite(wallRestitution) || wallRestitution < 0.0 || wallRestitution > 1.0) {
+            throw new IllegalArgumentException("wallRestitution must be in [0, 1]");
+        }
+        if (!Double.isFinite(netVelocityRetention)
+                || netVelocityRetention <= 0.0
+                || netVelocityRetention > 1.0) {
+            throw new IllegalArgumentException("netVelocityRetention must be in (0, 1]");
+        }
     }
 
     /**
-     * Realistic default: six sub-steps, standard drag, gravity, and ground contact.
+     * Compatibility constructor that applies Realistic Magnus, wall, and net values.
+     *
+     * @param subSteps sub-steps per tick
+     * @param gravity gravity magnitude
+     * @param airDensity air density
+     * @param dragCoefficient drag coefficient
+     * @param airSpinDecay spin-decay rate
+     * @param maxLinearSpeed linear speed cap
+     * @param maxAngularSpeed angular speed cap
+     * @param groundEnabled ground-contact flag
+     */
+    public IntegratorSettings(
+            int subSteps,
+            double gravity,
+            double airDensity,
+            double dragCoefficient,
+            double airSpinDecay,
+            double maxLinearSpeed,
+            double maxAngularSpeed,
+            boolean groundEnabled) {
+        this(
+                subSteps,
+                gravity,
+                airDensity,
+                dragCoefficient,
+                airSpinDecay,
+                maxLinearSpeed,
+                maxAngularSpeed,
+                groundEnabled,
+                PhysicsConstants.MAGNUS_SCALE,
+                PhysicsConstants.WALL_RESTITUTION,
+                PhysicsConstants.NET_VELOCITY_RETENTION);
+    }
+
+    /**
+     * Realistic default: six sub-steps, standard drag, Magnus, gravity, and ground contact.
      *
      * @return default settings
      */
     public static IntegratorSettings realistic() {
-        return new IntegratorSettings(
-                PhysicsConstants.DEFAULT_SUB_STEPS,
-                PhysicsConstants.GRAVITY,
-                PhysicsConstants.AIR_DENSITY,
-                PhysicsConstants.DRAG_COEFFICIENT,
-                PhysicsConstants.AIR_SPIN_DECAY,
-                PhysicsConstants.MAX_LINEAR_SPEED,
-                PhysicsConstants.MAX_ANGULAR_SPEED,
-                true);
+        return PhysicsPreset.REALISTIC.integratorSettings();
     }
 
     /**
-     * Vacuum free-flight settings used to isolate gravity from drag and ground.
+     * Fast Arcade default: four sub-steps with the arcade constant table.
+     *
+     * @return arcade settings
+     */
+    public static IntegratorSettings fastArcade() {
+        return PhysicsPreset.FAST_ARCADE.integratorSettings();
+    }
+
+    /**
+     * Vacuum free-flight settings used to isolate gravity from drag, Magnus, and ground.
      *
      * @param subSteps sub-step count
-     * @return settings with zero drag, zero spin decay, and no ground
+     * @return settings with zero drag, zero Magnus, zero spin decay, and no ground
      */
     public static IntegratorSettings vacuum(int subSteps) {
         return new IntegratorSettings(
@@ -73,7 +126,10 @@ public record IntegratorSettings(
                 0.0,
                 PhysicsConstants.MAX_LINEAR_SPEED,
                 PhysicsConstants.MAX_ANGULAR_SPEED,
-                false);
+                false,
+                0.0,
+                PhysicsConstants.WALL_RESTITUTION,
+                PhysicsConstants.NET_VELOCITY_RETENTION);
     }
 
     /**
