@@ -18,7 +18,7 @@ softdepend:
 commands:
   velin:
     description: Velin association football
-    usage: /velin <version|ball>
+    usage: /velin <version|ball|admin>
     aliases: [vl, football]
     permission: velin.play
 permissions:
@@ -27,4 +27,7 @@ permissions:
     default: true
   velin.admin:
     description: Use Velin administrator commands
+    default: op
+  velin.admin.reload:
+    description: Reload Velin arena files
     default: op

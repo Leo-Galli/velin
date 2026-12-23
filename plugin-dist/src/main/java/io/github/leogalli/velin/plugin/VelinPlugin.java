@@ -1,5 +1,6 @@
 package io.github.leogalli.velin.plugin;
 
+import io.github.leogalli.velin.api.arena.ArenaService;
 import io.github.leogalli.velin.core.ball.TrainingBallRuntime;
 import io.github.leogalli.velin.core.platform.PlatformScheduler;
 import io.github.leogalli.velin.platform.legacy.BukkitPlatformScheduler;
@@ -16,6 +17,7 @@ import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -34,6 +36,7 @@ public final class VelinPlugin extends JavaPlugin {
     private ClientAwareBallRenderer renderer;
     private TrainingBallRuntime trainingBall;
     private BallRendererFactory.Selection selection;
+    private ArenaRuntime arenas;
     private volatile boolean acceptingCommands;
 
     @Override
@@ -50,7 +53,11 @@ public final class VelinPlugin extends JavaPlugin {
         selection = BallRendererFactory.create(this, scheduler, serverVersion);
         renderer = selection.renderer();
         trainingBall = new TrainingBallRuntime(scheduler, renderer);
+        arenas = new ArenaRuntime(getDataFolder().toPath(), scheduler, getLogger());
+        Bukkit.getServicesManager().register(ArenaService.class, arenas.service(), this, ServicePriority.Normal);
         registerCommands();
+        arenas.load(() -> getLogger().info("Arenas ready"));
+        logWorldSurfaces();
         getLogger().info("Velin " + getPluginMeta().getVersion() + " enabled");
         getLogger().info("Capability band: " + selection.profile().band().label());
         getLogger().info("PacketEvents: " + PacketEventsRuntime.statusLine());
@@ -59,6 +66,10 @@ public final class VelinPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         acceptingCommands = false;
+        Bukkit.getServicesManager().unregisterAll(this);
+        if (arenas != null) {
+            arenas.shutdown();
+        }
         if (trainingBall != null) {
             trainingBall.shutdown();
         }
@@ -76,6 +87,10 @@ public final class VelinPlugin extends JavaPlugin {
 
     boolean acceptingCommands() {
         return acceptingCommands;
+    }
+
+    ArenaRuntime arenas() {
+        return arenas;
     }
 
     void spawnTrainingBall(CommandSender sender) {
@@ -132,6 +147,23 @@ public final class VelinPlugin extends JavaPlugin {
             }
         }
         return line;
+    }
+
+    private void logWorldSurfaces() {
+        for (World world : Bukkit.getWorlds()) {
+            Location spawn = world.getSpawnLocation();
+            double surface = world.getHighestBlockYAt(spawn) + 1.0;
+            getLogger().info("World "
+                    + world.getName()
+                    + " spawn "
+                    + spawn.getX()
+                    + ","
+                    + spawn.getY()
+                    + ","
+                    + spawn.getZ()
+                    + " surface Y "
+                    + surface);
+        }
     }
 
     private PlatformScheduler createScheduler() {

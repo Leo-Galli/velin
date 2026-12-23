@@ -37,7 +37,7 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length == 0 || "help".equalsIgnoreCase(args[0])) {
-            sender.sendMessage("Velin association football. Subcommands: version, ball");
+            sender.sendMessage("Velin association football. Subcommands: version, ball, admin arena");
             return;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -53,7 +53,11 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             plugin.spawnTrainingBall(sender);
             return;
         }
-        sender.sendMessage("Unknown subcommand. Use /velin version.");
+        if ("admin".equals(sub)) {
+            executeAdmin(sender, args);
+            return;
+        }
+        sender.sendMessage("Unknown subcommand. Use /velin help.");
     }
 
     @Override
@@ -64,13 +68,70 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length != 1) {
-            return List.of();
+        if (args.length == 1) {
+            return prefix(args[0], List.of("help", "version", "ball", "admin"));
         }
-        String prefix = args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 2 && "admin".equalsIgnoreCase(args[0])) {
+            return prefix(args[1], List.of("arena"));
+        }
+        if (args.length == 3 && "admin".equalsIgnoreCase(args[0]) && "arena".equalsIgnoreCase(args[1])) {
+            return prefix(args[2], List.of("list", "validate", "reload"));
+        }
+        if (args.length == 4
+                && "admin".equalsIgnoreCase(args[0])
+                && "arena".equalsIgnoreCase(args[1])
+                && "validate".equalsIgnoreCase(args[2])
+                && plugin.arenas() != null) {
+            List<String> ids = new ArrayList<>();
+            plugin.arenas().registry().loaded().forEach(arena -> ids.add(arena.arena().id().value()));
+            return prefix(args[3], ids);
+        }
+        return List.of();
+    }
+
+    private void executeAdmin(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("velin.admin")) {
+            sender.sendMessage("You do not have permission to use Velin admin commands.");
+            return;
+        }
+        if (args.length < 3 || !"arena".equalsIgnoreCase(args[1])) {
+            sender.sendMessage("Usage: /velin admin arena <list|validate|reload>");
+            return;
+        }
+        ArenaRuntime arenas = plugin.arenas();
+        if (arenas == null || !arenas.ready()) {
+            sender.sendMessage("Arenas are still loading.");
+            return;
+        }
+        String action = args[2].toLowerCase(Locale.ROOT);
+        if ("list".equals(action)) {
+            arenas.listLines().forEach(sender::sendMessage);
+            return;
+        }
+        if ("validate".equals(action)) {
+            if (args.length < 4) {
+                sender.sendMessage("Usage: /velin admin arena validate <arena>");
+                return;
+            }
+            arenas.validate(args[3], lines -> lines.forEach(sender::sendMessage));
+            return;
+        }
+        if ("reload".equals(action)) {
+            if (!sender.hasPermission("velin.admin.reload")) {
+                sender.sendMessage("You do not have permission to reload arenas.");
+                return;
+            }
+            arenas.reload(sender::sendMessage);
+            return;
+        }
+        sender.sendMessage("Usage: /velin admin arena <list|validate|reload>");
+    }
+
+    private static List<String> prefix(String raw, List<String> options) {
+        String prefix = raw.toLowerCase(Locale.ROOT);
         List<String> matches = new ArrayList<>();
-        for (String option : List.of("help", "version", "ball")) {
-            if (option.startsWith(prefix)) {
+        for (String option : options) {
+            if (option.toLowerCase(Locale.ROOT).startsWith(prefix)) {
                 matches.add(option);
             }
         }

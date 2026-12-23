@@ -45,3 +45,6 @@ permissions:
   velin.admin:
     description: Use Velin administrator commands
     default: op
+  velin.admin.reload:
+    description: Reload Velin arena files
+    default: op
