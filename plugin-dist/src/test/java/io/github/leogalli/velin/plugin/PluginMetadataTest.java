@@ -17,6 +17,8 @@ class PluginMetadataTest {
         assertTrue(pluginYml.contains("main: io.github.leogalli.velin.plugin.VelinPlugin"));
         assertTrue(paperYml.contains("main: io.github.leogalli.velin.plugin.VelinPlugin"));
         assertTrue(pluginYml.contains("velin:"));
+        assertTrue(pluginYml.contains("velin.admin.setup"));
+        assertTrue(paperYml.contains("velin.admin.setup"));
         assertTrue(pluginYml.contains("ProtocolLib"));
         assertTrue(pluginYml.contains("ProtocolSupport"));
         assertTrue(pluginYml.contains("ViaVersion"));

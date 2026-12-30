@@ -31,3 +31,6 @@ permissions:
   velin.admin.reload:
     description: Reload Velin arena files
     default: op
+  velin.admin.setup:
+    description: Create and edit Velin arenas with the setup wizard
+    default: op

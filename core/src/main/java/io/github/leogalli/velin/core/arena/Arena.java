@@ -88,4 +88,33 @@ public record Arena(
     public GoalSpec goal(GoalEnd end) {
         return end == GoalEnd.NEGATIVE_Z ? negativeZGoal : positiveZGoal;
     }
+
+    /**
+     * Copy with a new enable flag written to disk.
+     *
+     * @param enabledRequested enable flag
+     * @return copy
+     */
+    public Arena withEnabledRequested(boolean enabledRequested) {
+        return new Arena(
+                schemaVersion,
+                id,
+                displayName,
+                worldName,
+                enabledRequested,
+                formats,
+                rulesPreset,
+                physicsPreset,
+                surface,
+                pitch,
+                negativeZGoal,
+                positiveZGoal,
+                markings,
+                spawns,
+                celebrationCameras,
+                spectatorBounds,
+                wallsEnabled,
+                snapshotRestore,
+                maxSpectators);
+    }
 }

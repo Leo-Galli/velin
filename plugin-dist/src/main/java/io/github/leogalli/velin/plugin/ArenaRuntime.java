@@ -4,8 +4,10 @@ import io.github.leogalli.velin.api.arena.ArenaId;
 import io.github.leogalli.velin.api.arena.ValidationStatus;
 import io.github.leogalli.velin.core.arena.Arena;
 import io.github.leogalli.velin.core.arena.ArenaOccupancy;
+import io.github.leogalli.velin.core.arena.ArenaParseException;
 import io.github.leogalli.velin.core.arena.ArenaRegistry;
 import io.github.leogalli.velin.core.arena.ArenaServiceImpl;
+import io.github.leogalli.velin.core.arena.ArenaWriter;
 import io.github.leogalli.velin.core.arena.FailedArenaFile;
 import io.github.leogalli.velin.core.arena.LoadedArena;
 import io.github.leogalli.velin.core.platform.PlatformScheduler;
@@ -123,6 +125,49 @@ public final class ArenaRuntime {
         sampleThen(loaded.arena(), () -> {
             ValidationStatus status = registry.validate(id).orElseThrow();
             afterComplete.accept(formatValidation(arenaId, status));
+        });
+    }
+
+    /**
+     * Samples the live surface, writes YAML, and enables only after validation.
+     *
+     * @param arena draft converted to a stored arena, always written disabled first
+     * @param enableRequested whether the admin asked to enable
+     * @param afterComplete callback with result lines
+     */
+    public void saveSetup(Arena arena, boolean enableRequested, Consumer<List<String>> afterComplete) {
+        Objects.requireNonNull(arena, "arena");
+        sampleThen(arena, () -> {
+            registry.replace(arena.withEnabledRequested(false));
+            ValidationStatus sampled = registry.validate(arena.id()).orElseThrow();
+            boolean enable = enableRequested && sampled.valid();
+            Arena stored = arena.withEnabledRequested(enable);
+            scheduler.runAsync(() -> {
+                try {
+                    ArenaWriter.write(stored, registry.arenasDirectory().resolve(stored.id().value() + ".yml"));
+                    scheduler.runGlobal(() -> {
+                        registry.replace(stored);
+                        List<String> lines = new ArrayList<>();
+                        if (enable) {
+                            boolean enabled = registry.enable(stored.id());
+                            lines.add(enabled
+                                    ? "Saved and enabled arena " + stored.id().value() + "."
+                                    : "Saved arena " + stored.id().value() + " but enable failed.");
+                        } else {
+                            lines.add("Saved arena " + stored.id().value() + " as disabled.");
+                            if (enableRequested && !sampled.valid()) {
+                                lines.add("Enable refused because validation failed:");
+                                lines.addAll(formatValidation(stored.id().value(), sampled));
+                            } else if (!sampled.valid()) {
+                                lines.addAll(formatValidation(stored.id().value(), sampled));
+                            }
+                        }
+                        afterComplete.accept(lines);
+                    });
+                } catch (ArenaParseException exception) {
+                    scheduler.runGlobal(() -> afterComplete.accept(List.of("Cannot save arena: " + exception.getMessage())));
+                }
+            });
         });
     }
 

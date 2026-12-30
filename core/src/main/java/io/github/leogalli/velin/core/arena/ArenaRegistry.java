@@ -136,6 +136,30 @@ public final class ArenaRegistry {
     }
 
     /**
+     * Arenas directory used by setup save.
+     *
+     * @return directory
+     */
+    public Path arenasDirectory() {
+        return arenasDirectory;
+    }
+
+    /**
+     * Replaces a loaded arena after a setup save. The arena stays disabled until
+     * {@link #enable(ArenaId)} succeeds.
+     *
+     * @param arena stored arena
+     */
+    public synchronized void replace(Arena arena) {
+        LoadedArena current = loaded.get(arena.id().value());
+        if (current != null && current.enabled()) {
+            reset.reset(current.arena());
+        }
+        ValidationStatus status = validator.validate(arena, world);
+        loaded.put(arena.id().value(), new LoadedArena(arena, false, status));
+    }
+
+    /**
      * Looks up a loaded arena.
      *
      * @param id arena identity

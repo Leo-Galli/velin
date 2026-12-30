@@ -37,7 +37,7 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length == 0 || "help".equalsIgnoreCase(args[0])) {
-            sender.sendMessage("Velin association football. Subcommands: version, ball, admin arena");
+            sender.sendMessage("Velin association football. Subcommands: version, ball, admin arena, admin setup");
             return;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -72,7 +72,12 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return prefix(args[0], List.of("help", "version", "ball", "admin"));
         }
         if (args.length == 2 && "admin".equalsIgnoreCase(args[0])) {
-            return prefix(args[1], List.of("arena"));
+            return prefix(args[1], List.of("arena", "setup"));
+        }
+        if (args.length == 3 && "admin".equalsIgnoreCase(args[0]) && "setup".equalsIgnoreCase(args[1]) && plugin.arenas() != null) {
+            List<String> ids = new ArrayList<>();
+            plugin.arenas().registry().loaded().forEach(arena -> ids.add(arena.arena().id().value()));
+            return prefix(args[2], ids);
         }
         if (args.length == 3 && "admin".equalsIgnoreCase(args[0]) && "arena".equalsIgnoreCase(args[1])) {
             return prefix(args[2], List.of("list", "validate", "reload"));
@@ -90,12 +95,16 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
     }
 
     private void executeAdmin(CommandSender sender, String[] args) {
+        if (args.length >= 2 && "setup".equalsIgnoreCase(args[1])) {
+            executeSetup(sender, args);
+            return;
+        }
         if (!sender.hasPermission("velin.admin")) {
             sender.sendMessage("You do not have permission to use Velin admin commands.");
             return;
         }
         if (args.length < 3 || !"arena".equalsIgnoreCase(args[1])) {
-            sender.sendMessage("Usage: /velin admin arena <list|validate|reload>");
+            sender.sendMessage("Usage: /velin admin arena <list|validate|reload> or /velin admin setup <arena>");
             return;
         }
         ArenaRuntime arenas = plugin.arenas();
@@ -125,6 +134,21 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         sender.sendMessage("Usage: /velin admin arena <list|validate|reload>");
+    }
+
+    private void executeSetup(CommandSender sender, String[] args) {
+        ArenaSetupRuntime setup = plugin.setup();
+        ArenaRuntime arenas = plugin.arenas();
+        if (setup == null || arenas == null || !arenas.ready()) {
+            sender.sendMessage("Arenas are still loading.");
+            return;
+        }
+        if (args.length < 3) {
+            sender.sendMessage("Usage: /velin admin setup <arena>");
+            setup.statusLines().forEach(sender::sendMessage);
+            return;
+        }
+        setup.begin(sender, args[2]);
     }
 
     private static List<String> prefix(String raw, List<String> options) {
