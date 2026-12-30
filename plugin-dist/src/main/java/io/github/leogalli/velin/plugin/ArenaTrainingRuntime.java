@@ -5,12 +5,20 @@ import io.github.leogalli.velin.api.ball.BallSnapshot;
 import io.github.leogalli.velin.api.ball.SurfaceType;
 import io.github.leogalli.velin.api.event.BallKickEvent;
 import io.github.leogalli.velin.api.event.BallTackleEvent;
+import io.github.leogalli.velin.api.event.GoalScoredEvent;
 import io.github.leogalli.velin.api.event.GoalkeeperSaveEvent;
 import io.github.leogalli.velin.api.event.KickType;
 import io.github.leogalli.velin.api.event.SaveType;
 import io.github.leogalli.velin.api.event.TackleType;
 import io.github.leogalli.velin.api.geom.Vector3;
+import io.github.leogalli.velin.api.match.MatchFormat;
 import io.github.leogalli.velin.api.match.MatchId;
+import io.github.leogalli.velin.api.match.MatchPeriod;
+import io.github.leogalli.velin.api.match.MatchPhase;
+import io.github.leogalli.velin.api.match.MatchSnapshot;
+import io.github.leogalli.velin.api.match.Score;
+import io.github.leogalli.velin.api.match.TeamRoster;
+import io.github.leogalli.velin.api.match.TeamSide;
 import io.github.leogalli.velin.core.arena.Arena;
 import io.github.leogalli.velin.core.arena.GoalEnd;
 import io.github.leogalli.velin.core.arena.GoalSpec;
@@ -32,6 +40,7 @@ import io.github.leogalli.velin.core.platform.BallDisplay;
 import io.github.leogalli.velin.core.platform.BallRenderer;
 import io.github.leogalli.velin.core.platform.PlatformScheduler;
 import io.github.leogalli.velin.core.platform.ScheduledHandle;
+import io.github.leogalli.velin.core.rules.SideState;
 import io.github.leogalli.velin.physics.ArenaCollisionMesh;
 import io.github.leogalli.velin.physics.BallIntegrator;
 import io.github.leogalli.velin.physics.BallState;
@@ -572,12 +581,57 @@ final class ArenaTrainingRuntime {
             }
         }
         if (result.outcome() != PlayOutcome.IN_PLAY) {
-            resetBallToCentre(current);
-            for (Player player : nearby) {
-                message(player, result.outcome() == PlayOutcome.GOAL ? "Goal. Ball reset to the centre spot." : "Ball out of play. Reset to the centre spot.");
+            if (result.outcome() == PlayOutcome.GOAL) {
+                announceGoal(current, result.scoringEnd().orElseThrow(), nearby);
+            } else {
+                for (Player player : nearby) {
+                    message(player, "Ball out of play. Reset to the centre spot.");
+                }
             }
+            resetBallToCentre(current);
         }
         renderBall(current);
+    }
+
+    private void announceGoal(
+            TrainingSession current,
+            io.github.leogalli.velin.physics.GoalEnd crossedEnd,
+            List<Player> nearby) {
+        GoalEnd end = crossedEnd == io.github.leogalli.velin.physics.GoalEnd.NEGATIVE_Z
+                ? GoalEnd.NEGATIVE_Z
+                : GoalEnd.POSITIVE_Z;
+        TeamSide scoring = new SideState().attackingTeamAt(end);
+        BallSnapshot ball = snapshot(current);
+        MatchSnapshot matchSnapshot = new MatchSnapshot(
+                current.matchId,
+                current.arena.id(),
+                MatchFormat.FREE_PLAY,
+                MatchPhase.IN_PLAY,
+                current.score,
+                current.tick / 20,
+                MatchPeriod.FIRST_HALF,
+                new TeamRoster(TeamSide.TEAM_A, List.of()),
+                new TeamRoster(TeamSide.TEAM_B, List.of()),
+                Optional.of(ball),
+                List.of());
+        UUID scorer = current.ownerId == null ? new UUID(0L, 0L) : current.ownerId;
+        GoalScoredEvent event = new GoalScoredEvent(matchSnapshot, scoring, scorer, Optional.empty(), ball);
+        Bukkit.getPluginManager().callEvent(event);
+        if (event.isCancelled()) {
+            for (Player player : nearby) {
+                message(player, "Goal cancelled by a listener.");
+            }
+            return;
+        }
+        current.score = new Score(
+                current.score.teamA() + (scoring == TeamSide.TEAM_A ? 1 : 0),
+                current.score.teamB() + (scoring == TeamSide.TEAM_B ? 1 : 0));
+        for (Player player : nearby) {
+            message(player, "Goal for " + scoring.name() + ". Score "
+                    + current.score.teamA() + "-" + current.score.teamB()
+                    + ". Ball reset to the centre spot.");
+        }
+        plugin.getLogger().info("Goal scored on arena " + current.arena.id().value() + " team=" + scoring.name());
     }
 
     private void renderBall(TrainingSession current) {
@@ -881,6 +935,7 @@ final class ArenaTrainingRuntime {
         private int tick;
         private UUID keeperId;
         private UUID ownerId;
+        private Score score = Score.ZERO;
 
         private TrainingSession(
                 Arena arena,

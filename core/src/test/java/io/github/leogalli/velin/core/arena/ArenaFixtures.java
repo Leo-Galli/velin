@@ -3,7 +3,7 @@ package io.github.leogalli.velin.core.arena;
 /**
  * Legal IFAB arena documents used by validator and persistence tests.
  */
-final class ArenaFixtures {
+public final class ArenaFixtures {
 
     private ArenaFixtures() {
     }
@@ -90,7 +90,12 @@ final class ArenaFixtures {
                 + "maxSpectators: 16\n";
     }
 
-    static Arena ifab() {
+    /**
+     * Legal IFAB arena fixture.
+     *
+     * @return arena
+     */
+    public static Arena ifab() {
         return ArenaReader.read(ArenaDocuments.parse(ifabYaml(), "riverside.yml"));
     }
 }

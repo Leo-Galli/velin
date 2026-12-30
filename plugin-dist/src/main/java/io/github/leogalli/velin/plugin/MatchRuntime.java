@@ -54,14 +54,21 @@ final class MatchRuntime implements MatchEventSink, Listener {
     private final ArenaRuntime arenas;
     private final ArenaMatchEntities entities;
     private final MatchCoordinator coordinator;
+    private final RulesRuntime rules;
     private final Map<UUID, ScheduledHandle> spectatorTickers = new ConcurrentHashMap<>();
     private ScheduledHandle ticker;
 
-    MatchRuntime(Plugin plugin, PlatformScheduler scheduler, ArenaRuntime arenas, BallRenderer renderer) {
+    MatchRuntime(
+            Plugin plugin,
+            PlatformScheduler scheduler,
+            ArenaRuntime arenas,
+            BallRenderer renderer,
+            RulesRuntime rules) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.arenas = Objects.requireNonNull(arenas, "arenas");
         this.entities = new ArenaMatchEntities(Objects.requireNonNull(renderer, "renderer"));
+        this.rules = Objects.requireNonNull(rules, "rules");
         this.coordinator = new MatchCoordinator(this::arenaViews, this, new InMemoryRatings(), new PartyManager());
     }
 
@@ -70,7 +77,12 @@ final class MatchRuntime implements MatchEventSink, Listener {
      */
     void start() {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
-        ticker = scheduler.runGlobalTimer(() -> coordinator.tick(), 1L, 1L);
+        ticker = scheduler.runGlobalTimer(() -> {
+            coordinator.tick();
+            for (MatchSnapshot snapshot : coordinator.matches()) {
+                rules.tickMatch(snapshot.arenaId(), snapshot.phase());
+            }
+        }, 1L, 1L);
         plugin.getLogger().info("Registered match lifecycle timer and listeners");
     }
 
@@ -218,6 +230,7 @@ final class MatchRuntime implements MatchEventSink, Listener {
             return false;
         }
         plugin.getLogger().info("Match started on arena " + match.arenaId().value());
+        rules.onMatchStart(match);
         startMatchBall(match);
         teleportParticipants(match);
         return true;
@@ -226,6 +239,7 @@ final class MatchRuntime implements MatchEventSink, Listener {
     @Override
     public void onMatchEnd(ArenaMatch match, MatchSnapshot snapshot, MatchEndReason reason) {
         Bukkit.getPluginManager().callEvent(new MatchEndEvent(snapshot, reason));
+        rules.onMatchEnd(match.arenaId());
         removeMatchBall(match);
         plugin.getLogger().info("Match ended on arena " + match.arenaId().value() + " reason=" + reason.name());
         Optional<Location> arenaTarget = reason == MatchEndReason.DISABLE

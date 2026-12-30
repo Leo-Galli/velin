@@ -47,7 +47,7 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length == 0 || "help".equalsIgnoreCase(args[0])) {
-            sender.sendMessage("Velin association football. Subcommands: version, ball, kick, keeper, join, leave, queue, spectate, party, admin arena, admin setup, admin training");
+            sender.sendMessage("Velin association football. Subcommands: version, ball, kick, keeper, join, leave, queue, spectate, party, admin arena, admin setup, admin training, admin rules");
             return;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -360,7 +360,19 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return prefix(args[1], modes);
         }
         if (args.length == 2 && "admin".equalsIgnoreCase(args[0])) {
-            return prefix(args[1], List.of("arena", "setup", "training"));
+            return prefix(args[1], List.of("arena", "setup", "training", "rules"));
+        }
+        if (args.length == 3 && "admin".equalsIgnoreCase(args[0]) && "rules".equalsIgnoreCase(args[1]) && plugin.arenas() != null) {
+            return prefix(args[2], arenaIds());
+        }
+        if (args.length == 4 && "admin".equalsIgnoreCase(args[0]) && "rules".equalsIgnoreCase(args[1])) {
+            return prefix(args[3], List.of("status", "restart", "halftime", "shootout"));
+        }
+        if (args.length == 5
+                && "admin".equalsIgnoreCase(args[0])
+                && "rules".equalsIgnoreCase(args[1])
+                && "restart".equalsIgnoreCase(args[3])) {
+            return prefix(args[4], RulesRuntime.restartTypeNames());
         }
         if (args.length == 3 && "admin".equalsIgnoreCase(args[0]) && "training".equalsIgnoreCase(args[1]) && plugin.arenas() != null) {
             List<String> ids = new ArrayList<>();
@@ -403,8 +415,12 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             executeTraining(sender, args);
             return;
         }
+        if (args.length >= 2 && "rules".equalsIgnoreCase(args[1])) {
+            executeRules(sender, args);
+            return;
+        }
         if (args.length < 3 || !"arena".equalsIgnoreCase(args[1])) {
-            sender.sendMessage("Usage: /velin admin arena <list|validate|reload> or /velin admin setup <arena>");
+            sender.sendMessage("Usage: /velin admin arena <list|validate|reload>, /velin admin setup <arena>, or /velin admin rules <arena>");
             return;
         }
         ArenaRuntime arenas = plugin.arenas();
@@ -452,6 +468,34 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         controls.startTraining(sender, args[2]);
+    }
+
+    private void executeRules(CommandSender sender, String[] args) {
+        RulesRuntime rules = plugin.rules();
+        ArenaRuntime arenas = plugin.arenas();
+        if (rules == null || arenas == null || !arenas.ready()) {
+            sender.sendMessage("Arenas are still loading.");
+            return;
+        }
+        if (args.length < 3) {
+            rules.list(sender);
+            sender.sendMessage("Usage: /velin admin rules <arena> [status|restart <type>|halftime|shootout]");
+            return;
+        }
+        String action = args.length >= 4 ? args[3].toLowerCase(Locale.ROOT) : "status";
+        switch (action) {
+            case "status" -> rules.status(sender, args[2]);
+            case "halftime" -> rules.forceHalftime(sender, args[2]);
+            case "shootout" -> rules.forceShootout(sender, args[2]);
+            case "restart" -> {
+                if (args.length < 5) {
+                    sender.sendMessage("Usage: /velin admin rules <arena> restart <type>");
+                    return;
+                }
+                rules.forceRestart(sender, args[2], args[4]);
+            }
+            default -> sender.sendMessage("Usage: /velin admin rules <arena> [status|restart <type>|halftime|shootout]");
+        }
     }
 
     private void executeSetup(CommandSender sender, String[] args) {

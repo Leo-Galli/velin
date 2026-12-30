@@ -41,6 +41,7 @@ public final class VelinPlugin extends JavaPlugin {
     private ArenaRuntime arenas;
     private ArenaSetupRuntime setup;
     private PlayerControlRuntime controls;
+    private RulesRuntime rules;
     private MatchRuntime matches;
     private volatile boolean acceptingCommands;
 
@@ -67,7 +68,9 @@ public final class VelinPlugin extends JavaPlugin {
                     MatchRuntime runtime = matchRef.get();
                     return runtime != null && runtime.coordinator().activeMatch(arenaId).isPresent();
                 });
-        matches = new MatchRuntime(this, scheduler, arenas, renderer);
+        rules = new RulesRuntime(this, scheduler, arenas);
+        rules.start();
+        matches = new MatchRuntime(this, scheduler, arenas, renderer, rules);
         matchRef.set(matches);
         matches.start();
         setup = new ArenaSetupRuntime(this, scheduler, arenas);
@@ -96,6 +99,9 @@ public final class VelinPlugin extends JavaPlugin {
         }
         if (matches != null) {
             matches.shutdown();
+        }
+        if (rules != null) {
+            rules.shutdown();
         }
         if (arenas != null) {
             arenas.shutdown();
@@ -133,6 +139,10 @@ public final class VelinPlugin extends JavaPlugin {
 
     MatchRuntime matches() {
         return matches;
+    }
+
+    RulesRuntime rules() {
+        return rules;
     }
 
     void spawnTrainingBall(CommandSender sender) {
