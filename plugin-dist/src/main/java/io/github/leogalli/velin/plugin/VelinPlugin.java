@@ -1,6 +1,7 @@
 package io.github.leogalli.velin.plugin;
 
 import io.github.leogalli.velin.api.arena.ArenaService;
+import io.github.leogalli.velin.api.match.MatchService;
 import io.github.leogalli.velin.core.ball.TrainingBallRuntime;
 import io.github.leogalli.velin.core.platform.PlatformScheduler;
 import io.github.leogalli.velin.platform.legacy.BukkitPlatformScheduler;
@@ -11,6 +12,7 @@ import io.github.leogalli.velin.platform.legacy.capability.MinecraftVersion;
 import io.github.leogalli.velin.platform.legacy.render.ClientAwareBallRenderer;
 import io.github.leogalli.velin.platform.paper.PaperPlatformScheduler;
 import io.papermc.paper.ServerBuildInfo;
+import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -39,6 +41,7 @@ public final class VelinPlugin extends JavaPlugin {
     private ArenaRuntime arenas;
     private ArenaSetupRuntime setup;
     private PlayerControlRuntime controls;
+    private MatchRuntime matches;
     private volatile boolean acceptingCommands;
 
     @Override
@@ -55,12 +58,24 @@ public final class VelinPlugin extends JavaPlugin {
         selection = BallRendererFactory.create(this, scheduler, serverVersion);
         renderer = selection.renderer();
         trainingBall = new TrainingBallRuntime(scheduler, renderer);
-        arenas = new ArenaRuntime(getDataFolder().toPath(), scheduler, getLogger());
+        AtomicReference<MatchRuntime> matchRef = new AtomicReference<>();
+        arenas = new ArenaRuntime(
+                getDataFolder().toPath(),
+                scheduler,
+                getLogger(),
+                arenaId -> {
+                    MatchRuntime runtime = matchRef.get();
+                    return runtime != null && runtime.coordinator().activeMatch(arenaId).isPresent();
+                });
+        matches = new MatchRuntime(this, scheduler, arenas, renderer);
+        matchRef.set(matches);
+        matches.start();
         setup = new ArenaSetupRuntime(this, scheduler, arenas);
         setup.start();
         controls = new PlayerControlRuntime(this, new ArenaTrainingRuntime(this, scheduler, renderer, arenas));
         controls.start();
         Bukkit.getServicesManager().register(ArenaService.class, arenas.service(), this, ServicePriority.Normal);
+        Bukkit.getServicesManager().register(MatchService.class, matches.service(), this, ServicePriority.Normal);
         registerCommands();
         arenas.load(() -> getLogger().info("Arenas ready"));
         logWorldSurfaces();
@@ -78,6 +93,9 @@ public final class VelinPlugin extends JavaPlugin {
         }
         if (controls != null) {
             controls.shutdown();
+        }
+        if (matches != null) {
+            matches.shutdown();
         }
         if (arenas != null) {
             arenas.shutdown();
@@ -111,6 +129,10 @@ public final class VelinPlugin extends JavaPlugin {
 
     PlayerControlRuntime controls() {
         return controls;
+    }
+
+    MatchRuntime matches() {
+        return matches;
     }
 
     void spawnTrainingBall(CommandSender sender) {

@@ -42,11 +42,24 @@ public final class ArenaRuntime {
      * @param logger plugin logger
      */
     public ArenaRuntime(Path dataFolder, PlatformScheduler scheduler, Logger logger) {
+        this(dataFolder, scheduler, logger, ArenaOccupancy.IDLE);
+    }
+
+    /**
+     * Creates the runtime with a live-match occupancy probe.
+     *
+     * @param dataFolder plugin data folder
+     * @param scheduler platform scheduler
+     * @param logger plugin logger
+     * @param occupancy live-match probe
+     */
+    public ArenaRuntime(Path dataFolder, PlatformScheduler scheduler, Logger logger, ArenaOccupancy occupancy) {
         this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
         this.logger = Objects.requireNonNull(logger, "logger");
         this.bukkitWorld = new BukkitArenaWorldAccess();
         this.world = new CachingArenaWorldAccess(bukkitWorld);
-        this.registry = new ArenaRegistry(dataFolder.resolve("arenas"), world, ArenaOccupancy.IDLE);
+        this.registry = new ArenaRegistry(
+                dataFolder.resolve("arenas"), world, Objects.requireNonNull(occupancy, "occupancy"));
         this.service = new ArenaServiceImpl(registry);
     }
 

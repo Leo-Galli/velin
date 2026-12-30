@@ -1,10 +1,18 @@
 package io.github.leogalli.velin.plugin;
 
+import io.github.leogalli.velin.api.arena.ArenaId;
+import io.github.leogalli.velin.api.match.MatchFormat;
+import io.github.leogalli.velin.api.match.TacticalRole;
 import io.github.leogalli.velin.core.control.ShotMode;
+import io.github.leogalli.velin.core.match.MatchActionResult;
+import io.github.leogalli.velin.core.match.MatchFormats;
+import io.github.leogalli.velin.core.match.PartyManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -39,7 +47,7 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length == 0 || "help".equalsIgnoreCase(args[0])) {
-            sender.sendMessage("Velin association football. Subcommands: version, ball, kick, keeper, admin arena, admin setup, admin training");
+            sender.sendMessage("Velin association football. Subcommands: version, ball, kick, keeper, join, leave, queue, spectate, party, admin arena, admin setup, admin training");
             return;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -61,6 +69,26 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
         }
         if ("keeper".equals(sub)) {
             executeKeeper(sender);
+            return;
+        }
+        if ("join".equals(sub)) {
+            executeJoin(sender, args);
+            return;
+        }
+        if ("leave".equals(sub)) {
+            executeLeave(sender);
+            return;
+        }
+        if ("queue".equals(sub)) {
+            executeQueue(sender, args);
+            return;
+        }
+        if ("spectate".equals(sub)) {
+            executeSpectate(sender, args);
+            return;
+        }
+        if ("party".equals(sub)) {
+            executeParty(sender, args);
             return;
         }
         if ("admin".equals(sub)) {
@@ -99,6 +127,175 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
         controls.debugKick(player, mode, Math.max(0.0, Math.min(1.0, charge)));
     }
 
+    private void executeJoin(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can join a match.");
+            return;
+        }
+        MatchRuntime runtime = plugin.matches();
+        if (runtime == null) {
+            sender.sendMessage("Matches are not ready.");
+            return;
+        }
+        MatchActionResult result;
+        if (args.length >= 2) {
+            MatchFormat format = MatchFormats.parse(args[1]);
+            if (format != null) {
+                result = runtime.coordinator().joinQueue(player.getUniqueId(), format);
+            } else {
+                ArenaId arenaId;
+                try {
+                    arenaId = ArenaId.of(args[1]);
+                } catch (IllegalArgumentException exception) {
+                    player.sendMessage("Unknown arena or format '" + args[1] + "'. Formats: " + MatchFormats.listIds() + ".");
+                    return;
+                }
+                result = runtime.coordinator().join(player.getUniqueId(), arenaId);
+            }
+        } else {
+            result = runtime.coordinator().quickJoin(player.getUniqueId());
+        }
+        player.sendMessage(result.message());
+        if (result.accepted()) {
+            runtime.coordinator().matchByPlayer(player.getUniqueId())
+                    .ifPresent(snapshot -> runtime.teleportAfterAttach(player, snapshot.arenaId()));
+        }
+    }
+
+    private void executeLeave(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can leave a match.");
+            return;
+        }
+        MatchRuntime runtime = plugin.matches();
+        if (runtime == null) {
+            sender.sendMessage("Matches are not ready.");
+            return;
+        }
+        boolean attached = runtime.coordinator().matchByPlayer(player.getUniqueId()).isPresent();
+        MatchActionResult result = runtime.coordinator().leave(player.getUniqueId());
+        player.sendMessage(result.message());
+        if (result.accepted() && attached) {
+            runtime.sendToWorldSpawn(player);
+        }
+        if (result.accepted()) {
+            runtime.stopSpectating(player.getUniqueId());
+        }
+    }
+
+    private void executeQueue(CommandSender sender, String[] args) {
+        MatchRuntime runtime = plugin.matches();
+        if (runtime == null) {
+            sender.sendMessage("Matches are not ready.");
+            return;
+        }
+        if (args.length == 1) {
+            sender.sendMessage("Queue status:");
+            runtime.coordinator().queueLines().forEach(sender::sendMessage);
+            return;
+        }
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can change queue status.");
+            return;
+        }
+        String action = args[1].toLowerCase(Locale.ROOT);
+        if ("leave".equals(action)) {
+            player.sendMessage(runtime.coordinator().leave(player.getUniqueId()).message());
+            return;
+        }
+        MatchFormat format = MatchFormats.parse(args[1]);
+        if (format == null) {
+            player.sendMessage("Unknown format. Use one of: " + MatchFormats.listIds() + ".");
+            return;
+        }
+        if (args.length >= 3) {
+            TacticalRole role;
+            try {
+                role = TacticalRole.valueOf(args[2].toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException exception) {
+                player.sendMessage("Unknown role. Use GOALKEEPER, DEFENDER, MIDFIELDER, or FORWARD.");
+                return;
+            }
+            runtime.coordinator().setPreferredRole(player.getUniqueId(), role);
+        }
+        MatchActionResult result = runtime.coordinator().joinQueue(player.getUniqueId(), format);
+        player.sendMessage(result.message());
+        if (result.accepted()) {
+            runtime.coordinator().matchByPlayer(player.getUniqueId())
+                    .ifPresent(snapshot -> runtime.teleportAfterAttach(player, snapshot.arenaId()));
+        }
+    }
+
+    private void executeSpectate(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can spectate.");
+            return;
+        }
+        if (args.length < 2) {
+            player.sendMessage("Usage: /velin spectate <arena>");
+            return;
+        }
+        ArenaId arenaId;
+        try {
+            arenaId = ArenaId.of(args[1]);
+        } catch (IllegalArgumentException exception) {
+            player.sendMessage(exception.getMessage());
+            return;
+        }
+        MatchRuntime runtime = plugin.matches();
+        if (runtime == null) {
+            player.sendMessage("Matches are not ready.");
+            return;
+        }
+        MatchActionResult result = runtime.coordinator().spectate(player.getUniqueId(), arenaId);
+        player.sendMessage(result.message());
+        if (result.accepted()) {
+            runtime.teleportSpectator(player, arenaId);
+        }
+    }
+
+    private void executeParty(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only a player can use parties.");
+            return;
+        }
+        MatchRuntime runtime = plugin.matches();
+        if (runtime == null) {
+            player.sendMessage("Matches are not ready.");
+            return;
+        }
+        PartyManager parties = runtime.coordinator().parties();
+        String action = args.length < 2 ? "info" : args[1].toLowerCase(Locale.ROOT);
+        switch (action) {
+            case "create" -> player.sendMessage(parties.create(player.getUniqueId()).orElse("Party created."));
+            case "leave" -> player.sendMessage(parties.leave(player.getUniqueId()).orElse("Left the party."));
+            case "disband" -> player.sendMessage(parties.disband(player.getUniqueId()).orElse("Party disbanded."));
+            case "join" -> {
+                if (args.length < 3) {
+                    player.sendMessage("Usage: /velin party join <player>");
+                    return;
+                }
+                Player target = Bukkit.getPlayerExact(args[2]);
+                if (target == null) {
+                    player.sendMessage("Player '" + args[2] + "' is not online.");
+                    return;
+                }
+                player.sendMessage(parties.join(player.getUniqueId(), target.getUniqueId())
+                        .orElse("Added " + target.getName() + " to the party."));
+            }
+            case "info" -> {
+                Optional<PartyManager.PartyView> party = parties.partyOf(player.getUniqueId());
+                if (party.isEmpty()) {
+                    player.sendMessage("You are not in a party. Use /velin party create.");
+                } else {
+                    player.sendMessage("Party size: " + party.get().members().size() + ", leader: "
+                            + party.get().leader() + ".");
+                }
+            }
+            default -> player.sendMessage("Usage: /velin party <create|join <player>|leave|disband|info>");
+        }
+    }
+
     private void executeKeeper(CommandSender sender) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("Only a player can toggle goalkeeper mode.");
@@ -121,7 +318,39 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 1) {
-            return prefix(args[0], List.of("help", "version", "ball", "kick", "keeper", "admin"));
+            return prefix(args[0], List.of("help", "version", "ball", "kick", "keeper", "join", "leave", "queue", "spectate", "party", "admin"));
+        }
+        if (args.length == 2 && "join".equalsIgnoreCase(args[0])) {
+            List<String> options = new ArrayList<>();
+            for (MatchFormat format : MatchFormat.values()) {
+                options.add(format.id());
+            }
+            options.addAll(arenaIds());
+            return prefix(args[1], options);
+        }
+        if (args.length == 2 && "queue".equalsIgnoreCase(args[0])) {
+            List<String> options = new ArrayList<>();
+            options.add("leave");
+            for (MatchFormat format : MatchFormat.values()) {
+                options.add(format.id());
+            }
+            return prefix(args[1], options);
+        }
+        if (args.length == 3 && "queue".equalsIgnoreCase(args[0])) {
+            return prefix(args[2], List.of("goalkeeper", "defender", "midfielder", "forward"));
+        }
+        if (args.length == 2 && "spectate".equalsIgnoreCase(args[0])) {
+            return prefix(args[1], arenaIds());
+        }
+        if (args.length == 2 && "party".equalsIgnoreCase(args[0])) {
+            return prefix(args[1], List.of("create", "join", "leave", "disband", "info"));
+        }
+        if (args.length == 3 && "party".equalsIgnoreCase(args[0]) && "join".equalsIgnoreCase(args[1])) {
+            List<String> names = new ArrayList<>();
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                names.add(online.getName());
+            }
+            return prefix(args[2], names);
         }
         if (args.length == 2 && "kick".equalsIgnoreCase(args[0])) {
             List<String> modes = new ArrayList<>();
@@ -238,6 +467,15 @@ public final class VelinCommand implements CommandExecutor, TabCompleter {
             return;
         }
         setup.begin(sender, args[2]);
+    }
+
+    private List<String> arenaIds() {
+        List<String> ids = new ArrayList<>();
+        ArenaRuntime arenas = plugin.arenas();
+        if (arenas != null) {
+            arenas.registry().loaded().forEach(arena -> ids.add(arena.arena().id().value()));
+        }
+        return ids;
     }
 
     private static List<String> prefix(String raw, List<String> options) {
