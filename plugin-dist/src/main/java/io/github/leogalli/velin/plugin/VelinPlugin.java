@@ -38,6 +38,7 @@ public final class VelinPlugin extends JavaPlugin {
     private BallRendererFactory.Selection selection;
     private ArenaRuntime arenas;
     private ArenaSetupRuntime setup;
+    private PlayerControlRuntime controls;
     private volatile boolean acceptingCommands;
 
     @Override
@@ -57,6 +58,8 @@ public final class VelinPlugin extends JavaPlugin {
         arenas = new ArenaRuntime(getDataFolder().toPath(), scheduler, getLogger());
         setup = new ArenaSetupRuntime(this, scheduler, arenas);
         setup.start();
+        controls = new PlayerControlRuntime(this, new ArenaTrainingRuntime(this, scheduler, renderer, arenas));
+        controls.start();
         Bukkit.getServicesManager().register(ArenaService.class, arenas.service(), this, ServicePriority.Normal);
         registerCommands();
         arenas.load(() -> getLogger().info("Arenas ready"));
@@ -72,6 +75,9 @@ public final class VelinPlugin extends JavaPlugin {
         Bukkit.getServicesManager().unregisterAll(this);
         if (setup != null) {
             setup.shutdown();
+        }
+        if (controls != null) {
+            controls.shutdown();
         }
         if (arenas != null) {
             arenas.shutdown();
@@ -101,6 +107,10 @@ public final class VelinPlugin extends JavaPlugin {
 
     ArenaSetupRuntime setup() {
         return setup;
+    }
+
+    PlayerControlRuntime controls() {
+        return controls;
     }
 
     void spawnTrainingBall(CommandSender sender) {

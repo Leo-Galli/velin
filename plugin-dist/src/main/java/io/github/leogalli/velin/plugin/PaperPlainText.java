@@ -26,6 +26,23 @@ final class PaperPlainText {
         invoke(display, "text", text);
     }
 
+    static void actionBar(org.bukkit.entity.Player player, String text) {
+        try {
+            Class<?> component = Class.forName("net.kyori.adventure.text.Component");
+            Object value = component.getMethod("text", String.class).invoke(null, text);
+            for (Method candidate : player.getClass().getMethods()) {
+                if (candidate.getName().equals("sendActionBar")
+                        && candidate.getParameterCount() == 1
+                        && candidate.getParameterTypes()[0].isAssignableFrom(component)) {
+                    candidate.invoke(player, value);
+                    return;
+                }
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Older servers without Adventure action bars skip the temporary charge meter.
+        }
+    }
+
     static String plain(Object component) {
         if (component == null) {
             return "";
